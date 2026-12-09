@@ -1,0 +1,66 @@
+name: Build Meta Quest APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Bubblewrap
+        run: npm install -g @meta-quest/bubblewrap-cli
+
+      - name: Generate Keystore and Build APK
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: QuestZombie123
+          BUBBLEWRAP_KEY_PASSWORD: QuestZombie123
+        run: |
+          keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass QuestZombie123 -keypass QuestZombie123 -dname "CN=ZombieSandboxVR, OU=Dev, O=Quest, L=Abha, S=Asir, C=SA"
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            let raw = "";
+            try { raw = fs.readFileSync("twa-manifest.json", "utf8").trim(); } catch (e) {}
+            let d = {};
+            try {
+              d = raw ? JSON.parse(raw) : {};
+            } catch (e) {
+              d = {};
+            }
+            d.packageId = d.packageId || "com.safaralshahrani.zombiesandbox";
+            d.name = d.name || "Zombie Sandbox VR";
+            d.launcherName = d.launcherName || "Zombie VR";
+            d.host = d.host || "safaralshahrani163837-web.github.io";
+            d.startUrl = d.startUrl || "/zombie-vr/";
+            d.signingKey = {
+              path: path.resolve("android.keystore"),
+              alias: "android"
+            };
+            fs.writeFileSync("twa-manifest.json", JSON.stringify(d, null, 2));
+          '
+          {
+            echo "No"
+            echo "$JAVA_HOME"
+            yes "y" | head -n 40
+          } | bubblewrap build
+          find . -maxdepth 5 -name "*.apk" -ls
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zombie-sandbox-quest-apk
+          path: "**/*.apk"
+          if-no-files-found: warn
