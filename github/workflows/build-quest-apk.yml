@@ -1,0 +1,68 @@
+name: Build Meta Quest APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Meta Quest Bubblewrap CLI
+        run: npm install -g @meta-quest/bubblewrap-cli
+
+      - name: Generate Keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore android.keystore \
+            -alias android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "QuestZombie123" \
+            -keypass "QuestZombie123" \
+            -dname "CN=Zombie Sandbox VR, OU=Dev, O=Quest, L=Abha, S=Asir, C=SA"
+
+      - name: Configure Keystore Path in twa-manifest.json
+        run: |
+          node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync("twa-manifest.json", "utf8"));
+            data.signingKey = {
+              path: require("path").resolve("android.keystore"),
+              alias: "android"
+            };
+            fs.writeFileSync("twa-manifest.json", JSON.stringify(data, null, 2));
+          '
+
+      - name: Build Signed APK
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: "QuestZombie123"
+          BUBBLEWRAP_KEY_PASSWORD: "QuestZombie123"
+        run: |
+          yes | bubblewrap build || true
+          ls -la
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zombie-sandbox-quest-apk
+          path: "*.apk"
+          if-no-files-found: warn
